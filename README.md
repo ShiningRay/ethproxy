@@ -68,6 +68,7 @@ See [config.example.yaml](config.example.yaml). Key options:
 | `hideUpstreamUrls` | Omit upstream URLs from the HTML status page and `/status` JSON; use when URLs embed API keys or private hostnames. Routing, health checks and `/metrics` are unaffected | false |
 | `chainId` | Expected chain id (e.g. 1 = mainnet); majority wins when unset | auto-detect |
 | `health.pollIntervalMs` | Health poll interval | 5000 |
+| `health.standbyPollIntervalMs` | Health poll interval for standby upstreams (weight 0): paid providers bill every poll and standby nodes only serve when nothing regular works, so a slower cadence trims their request volume. Standby nodes are exempt from the `maxBlockLag` check so slow polling keeps them takeover-capable; WS feeds keep their block numbers fresh regardless. Head cache warming never fetches from a standby announcer — the fetch is re-sourced from a regular upstream that already has the head, or skipped | = pollIntervalMs |
 | `health.maxBlockLag` | Blocks behind the pool head before a node is removed | 5 |
 | `health.failureThreshold` | Consecutive failures before removal | 3 |
 | `health.maxRetries` | Upstreams tried per request | 2 |

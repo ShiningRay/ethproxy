@@ -438,6 +438,66 @@ describe("head cache warming", () => {
     expect(http.hits.get("eth_getBlockByNumber") ?? 0).toBe(0);
   });
 
+  function makeTwoUpstreamProxy(
+    regularUrl: string,
+    standbyUrl: string,
+  ): { pool: UpstreamPool; proxy: ProxyHandler } {
+    const config = makeConfig({ name: "a", url: regularUrl });
+    config.upstreams = [
+      { name: "a", url: regularUrl, weight: 1 },
+      { name: "standby", url: standbyUrl, weight: 0 },
+    ];
+    const pool = new UpstreamPool(config.upstreams, config.health);
+    cleanups.push(async () => pool.stop());
+    const proxy = new ProxyHandler(
+      pool,
+      new ResponseCache(createCacheBackend(config.cache)),
+      config,
+    );
+    return { pool, proxy };
+  }
+
+  it("re-sources warm fetches for a standby announcer from a regular upstream", async () => {
+    const regular = await startHttpMock(1001, {
+      eth_getBlockByHash: () => BLOCK_1001,
+    });
+    const standby = await startHttpMock(1001, {
+      eth_getBlockByHash: () => BLOCK_1001,
+    });
+    const { pool, proxy } = makeTwoUpstreamProxy(regular.url, standby.url);
+    await pool.pollAll();
+
+    // The standby announced the head: the warm fetch must land on the
+    // regular upstream (it already has the head), never on the standby.
+    await proxy.warmBlockFromHead("standby", {
+      number: "0x3e9",
+      hash: "0xaaa1001",
+    });
+    expect(regular.hits.get("eth_getBlockByHash")).toBe(1);
+    expect(standby.hits.get("eth_getBlockByHash") ?? 0).toBe(0);
+  });
+
+  it("skips warm fetches for a standby announcer when no regular upstream has the head", async () => {
+    // Production shape: the paid feed announces the head first; the regular
+    // upstream is still a block behind. The standby itself holds the head,
+    // so plain select() would fall back to it — selectRegular must not.
+    const regular = await startHttpMock(1000, {
+      eth_getBlockByHash: () => BLOCK_1001,
+    });
+    const standby = await startHttpMock(1001, {
+      eth_getBlockByHash: () => BLOCK_1001,
+    });
+    const { pool, proxy } = makeTwoUpstreamProxy(regular.url, standby.url);
+    await pool.pollAll();
+
+    await proxy.warmBlockFromHead("standby", {
+      number: "0x3e9",
+      hash: "0xaaa1001",
+    });
+    expect(regular.hits.get("eth_getBlockByHash") ?? 0).toBe(0);
+    expect(standby.hits.get("eth_getBlockByHash") ?? 0).toBe(0);
+  });
+
   it("dedupes the same head announced by several upstreams", async () => {
     const http = await startHttpMock(1000, {
       eth_getBlockByHash: () => BLOCK_1001,

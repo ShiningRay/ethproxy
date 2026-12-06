@@ -79,6 +79,14 @@ const upstreamSchema = z.object({
 
 const healthSchema = z.object({
   pollIntervalMs: z.number().int().positive().default(5000),
+  /**
+   * Poll interval for standby upstreams (weight 0). These nodes are only
+   * tried when no regular upstream works, and paid providers charge for
+   * every poll, so they can be polled on a much slower cadence. Defaults
+   * to pollIntervalMs when unset; upstreams with a WS feed keep fresh block
+   * numbers via newHeads regardless of this interval.
+   */
+  standbyPollIntervalMs: z.number().int().positive().optional(),
   requestTimeoutMs: z.number().int().positive().default(10000),
   maxBlockLag: z.number().int().nonnegative().default(5),
   failureThreshold: z.number().int().positive().default(3),

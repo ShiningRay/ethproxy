@@ -69,6 +69,7 @@ docker run -p 8545:8545 -v "$PWD/config.yaml:/app/config.yaml:ro" ethproxy
 | `hideUpstreamUrls` | 状态页与 `/status` JSON 都不返回上游 URL；上游地址内嵌 API key 或内网主机名时适用。选路、健康检查与 `/metrics` 不受影响 | false |
 | `chainId` | 期望的链 ID（如 1 = 主网）；不配则取多数节点为准 | 自动检测 |
 | `health.pollIntervalMs` | 健康轮询间隔 | 5000 |
+| `health.standbyPollIntervalMs` | 备用上游（weight 0）的健康轮询间隔：付费服务商按请求计费，备用节点又只在常规上游全部不可用时才接管，放慢轮询可压缩其请求量。备用节点豁免 `maxBlockLag` 掉队检查，慢轮询也不影响接管资格；带 WS 的备用节点块高仍由 newHeads 保持新鲜。头缓存预热永不回源到备用播报者——改由已握有该头的常规上游回源，无合适者则跳过 | = pollIntervalMs |
 | `health.maxBlockLag` | 落后池内最大高度多少块算掉队 | 5 |
 | `health.failureThreshold` | 连续失败多少次摘除 | 3 |
 | `health.maxRetries` | 单请求最多尝试几个上游 | 2 |

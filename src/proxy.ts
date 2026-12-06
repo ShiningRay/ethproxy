@@ -444,18 +444,29 @@ export class ProxyHandler {
         await this.storeHeadedBlock(head);
         return;
       }
-      const pinned = this.pool.byName(upstreamName);
-      if (pinned === undefined) return;
+      let source = this.pool.byName(upstreamName);
+      if (source === undefined) return;
+      // A standby (weight-0) announcer must not receive warm fetches: its
+      // request budget is reserved for takeover, and a paid provider charges
+      // for each one. Re-source from a regular upstream that already has the
+      // head; when none does (heads often beat the regular cadence), skip —
+      // best-effort warming.
+      const headNumber = parseQuantity(head.number);
+      if (this.pool.isStandby(source)) {
+        const [regular] = this.pool.selectRegular(1, headNumber ?? undefined);
+        if (regular === undefined) return;
+        source = regular;
+      }
       // Pacing: cache warming is best-effort — skip it rather than queue
       // behind the upstream's rate limit.
-      if (!pinned.takeToken()) return;
-      const body = await pinned.call({
+      if (!source.takeToken()) return;
+      const body = await source.call({
         jsonrpc: "2.0",
         id: 0,
         method: "eth_getBlockByHash",
         params: [hash, false],
       });
-      upstreamRequests.inc({ upstream: upstreamName, result: "ok" });
+      upstreamRequests.inc({ upstream: source.name, result: "ok" });
       const response = Array.isArray(body) ? body[0] : body;
       if (
         response !== undefined &&

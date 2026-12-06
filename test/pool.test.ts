@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import { UpstreamPool } from "../src/pool.js";
 import type { HealthConfig } from "../src/config.js";
@@ -272,6 +272,77 @@ describe("UpstreamPool", () => {
     await pool.pollAll();
     await pool.pollAll(); // failureThreshold 2
     expect(pool.select(1).map((u) => u.name)).toEqual(["b"]);
+  });
+
+  it("standby upstreams skip the maxBlockLag check so slow polls stay takeover-capable", async () => {
+    const a = await startMockNode({ block: 100 });
+    const b = await startMockNode({ block: 50 });
+    const c = await startMockNode({ block: 50 });
+    const pool = new UpstreamPool(
+      [
+        { name: "a", url: a.url, weight: 1 },
+        { name: "b", url: b.url, weight: 1 },
+        { name: "c", url: c.url, weight: 0 },
+      ],
+      health,
+    );
+    await pool.pollAll();
+    // chainHead is 100: b lags 50 blocks (> maxBlockLag 5) and is excluded
+    // as a regular; the standby c at the same height stays takeover-capable
+    // while a regular upstream still works.
+    expect(pool.select(1).map((u) => u.name)).toEqual(["a"]);
+    a.set({ fail: true });
+    await pool.pollAll();
+    await pool.pollAll(); // failureThreshold 2
+    expect(pool.select(1).map((u) => u.name)).toEqual(["c"]);
+  });
+
+  it("polls standby upstreams on the slower standbyPollIntervalMs cadence", async () => {
+    const a = await startMockNode({});
+    const b = await startMockNode({});
+    const pool = new UpstreamPool(
+      [
+        { name: "a", url: a.url, weight: 1 },
+        { name: "b", url: b.url, weight: 0 },
+      ],
+      { ...health, pollIntervalMs: 30, standbyPollIntervalMs: 10000 },
+    );
+    const poll = vi.spyOn(
+      pool as unknown as { poll: (u: { name: string }) => Promise<void> },
+      "poll",
+    );
+    pool.start();
+    await new Promise((r) => setTimeout(r, 200));
+    pool.stop();
+    const calls = (name: string) =>
+      poll.mock.calls.filter(([u]) => u.name === name).length;
+    // Initial pollAll plus several regular ticks; the standby only got its
+    // initial poll — its next tick is due at 10s.
+    expect(calls("a")).toBeGreaterThanOrEqual(4);
+    expect(calls("b")).toBe(1);
+  });
+
+  it("defaults the standby cadence to pollIntervalMs when standbyPollIntervalMs is unset", async () => {
+    const a = await startMockNode({});
+    const b = await startMockNode({});
+    const pool = new UpstreamPool(
+      [
+        { name: "a", url: a.url, weight: 1 },
+        { name: "b", url: b.url, weight: 0 },
+      ],
+      { ...health, pollIntervalMs: 30 },
+    );
+    const poll = vi.spyOn(
+      pool as unknown as { poll: (u: { name: string }) => Promise<void> },
+      "poll",
+    );
+    pool.start();
+    await new Promise((r) => setTimeout(r, 200));
+    pool.stop();
+    const calls = (name: string) =>
+      poll.mock.calls.filter(([u]) => u.name === name).length;
+    expect(calls("a")).toBeGreaterThanOrEqual(4);
+    expect(calls("b")).toBeGreaterThanOrEqual(3);
   });
 
   it("selectStandby picks only weight-0 upstreams and honors exclude/minBlock", async () => {

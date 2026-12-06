@@ -50,6 +50,10 @@ upstreams:
 
 health:
   pollIntervalMs: 5000      # 健康轮询间隔
+  # 备用上游（weight 0）的健康轮询间隔；缺省与 pollIntervalMs 相同。
+  # 付费服务商按请求计费，备用节点只在常规上游全部不可用时才接管，放慢轮询可压缩其请求量；
+  # 备用节点豁免 maxBlockLag 掉队检查（否则慢轮询永远无法通过），带 WS 的备用块高仍由 newHeads 保持新鲜。
+  # standbyPollIntervalMs: 60000
   requestTimeoutMs: 10000   # 上游请求超时
   maxBlockLag: 5            # 落后池内最大高度超过此值则摘除
   failureThreshold: 3       # 连续失败次数达到此值则摘除

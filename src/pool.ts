@@ -394,10 +394,12 @@ export class UpstreamPool {
 
   start(): void {
     void this.pollAll();
+    const standbyIntervalMs =
+      this.health.standbyPollIntervalMs ?? this.health.pollIntervalMs;
     for (const u of this.upstreams) {
       const timer = setInterval(
         () => void this.poll(u),
-        this.health.pollIntervalMs,
+        this.isStandby(u) ? standbyIntervalMs : this.health.pollIntervalMs,
       );
       timer.unref();
       this.timers.push(timer);
@@ -572,12 +574,22 @@ export class UpstreamPool {
       if (u.isThrottled(now)) return false;
       if (head === null || u.blockNumber === null) return false;
       if (chainId !== null && u.chainId !== chainId) return false;
+      // Standby upstreams polled on the slower standbyPollIntervalMs cadence
+      // would never pass a lag check tuned for the regular interval, yet they
+      // only serve when nothing regular works — where availability beats
+      // freshness. Upstreams with a WS feed keep fresh block numbers anyway.
+      if (this.isStandby(u)) return true;
       return head - u.blockNumber <= this.health.maxBlockLag;
     });
   }
 
   hasEligible(): boolean {
     return this.eligible().length > 0;
+  }
+
+  /** True when the upstream is standby (weight 0, zero selection slots). */
+  isStandby(u: Upstream): boolean {
+    return (this.selectionSlots.get(u) ?? 0) === 0;
   }
 
   /** Find an upstream by name, regardless of health (sticky filter routing). */
@@ -605,6 +617,16 @@ export class UpstreamPool {
    */
   selectWs(count = 1, methods?: readonly string[]): Upstream[] {
     return this.selectWhere(count, undefined, methods, true);
+  }
+
+  /**
+   * Like select(), but never falls back to the standby pool: used by head
+   * cache warming, which must not spend a standby provider's request budget
+   * (the standby announcer itself would be the only candidate left whenever
+   * it beats the regulars to a head — the common case for a paid feed).
+   */
+  selectRegular(count = 1, minBlock?: number): Upstream[] {
+    return this.selectWhere(count, minBlock).filter((u) => !this.isStandby(u));
   }
 
   /**
