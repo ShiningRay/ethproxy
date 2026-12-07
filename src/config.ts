@@ -192,7 +192,11 @@ const securitySchema = z.object({
 });
 
 const rateLimitSchema = z.object({
-  /** Per-client-IP token bucket for HTTP JSON-RPC (and per-IP for WS messages). */
+  /**
+   * Per-client-IP token bucket for HTTP JSON-RPC (and per-IP for WS messages).
+   * Defaults to true, but only when the rateLimit block itself is present:
+   * omitting the whole key disables inbound rate limiting entirely.
+   */
   enabled: z.boolean().default(true),
   requestsPerSecond: z.number().positive().default(50),
   burst: z.number().int().positive().default(100),
@@ -356,7 +360,13 @@ const configSchema = z.object({
   health: healthSchema.prefault({}),
   cache: cacheSchema.prefault({}),
   security: securitySchema.prefault({}),
-  rateLimit: rateLimitSchema.prefault({}),
+  // Inbound rate limiting is opt-in at the block level: omitting the whole
+  // `rateLimit` key disables it, while a present block keeps the per-field
+  // defaults (enabled: true). The disabled fallback still fills the numeric
+  // defaults so the rest of the code sees a complete RateLimitConfig.
+  rateLimit: z
+    .optional(rateLimitSchema)
+    .transform((rl) => rl ?? rateLimitSchema.parse({ enabled: false })),
   filters: filtersSchema.prefault({}),
   txpool: txpoolSchema.prefault({}),
   syncing: syncingSchema.prefault({}),

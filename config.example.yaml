@@ -72,7 +72,7 @@ security:
   maxBodyBytes: 1048576     # 请求体大小上限（1MB）
   maxLogsRange: 10000       # eth_getLogs 最大区块跨度
 
-rateLimit:
+rateLimit:                  # 整块不写 = 入站完全不限流；写了则 enabled 缺省 true
   enabled: true             # 按客户端 IP 的令牌桶限速（依赖 X-Forwarded-For，需部署在反向代理之后）
   requestsPerSecond: 50     # HTTP JSON-RPC 每秒每 IP（批量按元素数计费）
   burst: 100                # 突发容量

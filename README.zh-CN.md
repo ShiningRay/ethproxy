@@ -95,7 +95,7 @@ docker run -p 8545:8545 -v "$PWD/config.yaml:/app/config.yaml:ro" ethproxy
 | `cache.filesystem.bucketMs` | 落盘过期条目的时间分桶宽度；清扫直接整桶删除过期分桶，无需逐文件 stat 或读内容 | 3600000 |
 | `security.blockedNamespaces` | 直接拒绝的 RPC 命名空间 | admin, personal, debug, trace, miner, txpool |
 | `security.maxBatchSize` / `maxBodyBytes` / `maxLogsRange` | 批量大小、请求体、`eth_getLogs` 跨度上限 | 100 / 1MB / 10000 |
-| `rateLimit.enabled` | 按客户端 IP 限速总开关（HTTP 429 / WS 返回 -32005） | true |
+| `rateLimit.enabled` | 按客户端 IP 限速总开关（HTTP 429 / WS 返回 -32005）。整块不写 `rateLimit` 即完全不限流；写了该块则 `enabled` 缺省 true | true（仅当写了 `rateLimit`） |
 | `rateLimit.requestsPerSecond` / `burst` | HTTP 限速速率与突发容量 | 50 / 100 |
 | `rateLimit.batchCost` | 批量请求的计费方式：`items`（按元素逐个扣令牌——100 项批量需 100 个令牌，故与单条请求竞争额度、额度不足时整批被拒）或 `request`（每个 HTTP 请求只扣 1 个令牌，批量再大也不因体积被拒） | items |
 | `rateLimit.wsMessagesPerSecond` / `wsBurst` | WS 消息限速速率与突发容量 | 20 / 40 |

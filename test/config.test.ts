@@ -157,3 +157,29 @@ describe("auth config", () => {
     expect(() => loadConfig(path)).toThrow(/printable ASCII/);
   });
 });
+
+describe("inbound rateLimit default", () => {
+  it("disables limiting when the rateLimit key is absent", () => {
+    const config = loadConfig(writeConfig(BASE));
+    expect(config.rateLimit.enabled).toBe(false);
+    // The disabled fallback still fills the numeric defaults so consumers
+    // see a complete RateLimitConfig.
+    expect(config.rateLimit.requestsPerSecond).toBe(50);
+    expect(config.rateLimit.burst).toBe(100);
+    expect(config.rateLimit.maxSubscriptionsPerIp).toBe(20);
+  });
+
+  it("keeps enabled=true default when the block is present", () => {
+    const path = writeConfig(`${BASE}rateLimit:\n  requestsPerSecond: 10\n`);
+    const config = loadConfig(path);
+    expect(config.rateLimit.enabled).toBe(true);
+    expect(config.rateLimit.requestsPerSecond).toBe(10);
+    expect(config.rateLimit.burst).toBe(100);
+  });
+
+  it("honours explicit enabled=false in a present block", () => {
+    const path = writeConfig(`${BASE}rateLimit:\n  enabled: false\n`);
+    const config = loadConfig(path);
+    expect(config.rateLimit.enabled).toBe(false);
+  });
+});
